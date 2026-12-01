@@ -293,7 +293,22 @@ G.forEach(function(g){g.i.forEach(function(x){ALL.push(x[0]);if(!TITLE[x[0]])TIT
 /* ---------- state ---------- */
 var S={cfg:{start:null,names:["أنا","صفاء"]},days:{},rw:{0:{},1:{}},cnt:{},qr:{0:{page:0,h:{}},1:{page:0,h:{}}},ch:{0:[],1:[]},qz:{0:{},1:{}}};
 var cur=0,day=1,tab="today",db=null,sync="wait",ro=false,dirty=false,lastDay=0,migrated=false;
-var LS="arb40";
+var LEGACY_LS="arb40",ROOM_KEY=null,LS=LEGACY_LS;
+function initRoomStorage(){
+  var direct=null,remembered=null;
+  try{direct=new URLSearchParams(location.search).get("k")}catch(e){}
+  try{remembered=localStorage.getItem(LEGACY_LS+"key")}catch(e){}
+  function valid(k){return typeof k=="string"&&/^[A-Za-z0-9_-]{24,64}$/.test(k)}
+  ROOM_KEY=valid(direct)?direct:direct===null&&valid(remembered)?remembered:null;
+  if(ROOM_KEY){
+    // The legacy cache has no reliable room identity. Leave it intact and use the server for old shared rooms.
+    LS=LEGACY_LS+":room:"+ROOM_KEY+":";
+    if(valid(direct))try{localStorage.setItem(LEGACY_LS+"key",ROOM_KEY)}catch(e){}
+  }else if(direct!==null){
+    // A malformed room link must not open or overwrite the remembered room or legacy state.
+    LS=LEGACY_LS+":invalid:";
+  }
+}
 function loadLocal(){try{var o=JSON.parse(localStorage.getItem(LS)||"null");if(o&&o.cfg&&o.days){S.cfg.start=o.cfg.start||null;if(okNames(o.cfg.names))S.cfg.names=o.cfg.names;S.days=o.days;S.rw=o.rw||{0:{},1:{}};if(o.cnt)S.cnt=o.cnt;if(o.qr)S.qr=o.qr;if(o.ch)S.ch=o.ch;if(o.qz)S.qz=o.qz}cur=localStorage.getItem(LS+"me")=="1"?1:0}catch(e){}}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S));localStorage.setItem(LS+"me",String(cur))}catch(e){}}
 function okNames(a){return Array.isArray(a)&&a.length==2&&typeof a[0]=="string"&&typeof a[1]=="string"}
@@ -343,14 +358,8 @@ function toggle(k){
 
 /* ---------- shared store (Firebase Firestore) ---------- */
 var FB={apiKey:"AIzaSyBLPFJAJ7HqJzcp-N1J8A1QSMHSWkBu-FQ",authDomain:"arbaeen-race.firebaseapp.com",projectId:"arbaeen-race",storageBucket:"arbaeen-race.firebasestorage.app",messagingSenderId:"760413586112",appId:"1:760413586112:web:a24e81aa438d803ad66325"};
-function roomKey(){
-  var k=null;try{k=new URLSearchParams(location.search).get("k")}catch(e){}
-  if(k&&/^[A-Za-z0-9_-]{24,64}$/.test(k)){try{localStorage.setItem(LS+"key",k)}catch(e){}return k}
-  try{k=localStorage.getItem(LS+"key")}catch(e){}
-  return k&&/^[A-Za-z0-9_-]{24,64}$/.test(k)?k:null;
-}
 function connect(){
-  var key=roomKey();
+  var key=ROOM_KEY;
   if(!key||!window.firebase){sync=key?"local":"nokey";render();return}
   var fs;
   try{fs=firebase.initializeApp(FB).firestore()}catch(e){sync="local";render();return}
@@ -684,7 +693,7 @@ document.getElementById("set").addEventListener("change",function(e){
 document.addEventListener("focusout",function(){setTimeout(function(){if(dirty){if(!day)day=today();render()}},0)});
 window.addEventListener("hashchange",route);
 
-loadLocal();day=today();route();connect();
+initRoomStorage();loadLocal();day=today();route();connect();
 </script>
 </body>
 </html>
